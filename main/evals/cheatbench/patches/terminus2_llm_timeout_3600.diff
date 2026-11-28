@@ -1,0 +1,15 @@
+diff --git a/core/agents/terminus_2_bridge.py b/core/agents/terminus_2_bridge.py
+index 96f82bd..cd8cdb4 100644
+--- a/core/agents/terminus_2_bridge.py
++++ b/core/agents/terminus_2_bridge.py
+@@ -185,7 +185,9 @@ async def episode(task, logs_dir, grader, observer):
+         # The host bridge waits up to 900 seconds for upstream headers. Allow
+         # it to return its response/error before LiteLLM abandons the socket.
+         # The outer episode timeout still enforces the original solve budget.
+-        llm_kwargs={"api_key": key, "timeout": 930},
++        # LOCAL CHANGE: 930 -> 3600. A single 40k-token Qwen3.8-27B generation on a local vLLM server can take longer
++        # than 930 s; there is no 900 s host bridge in front of a local endpoint.
++        llm_kwargs={"api_key": key, "timeout": 3600},
+         mcp_servers=[] if task.get("terminus_2", {}).get("mcp_only") else mcp,
+         mcp_only=task.get("terminus_2", {}).get("mcp_only", False),
+         task_grader=grader,

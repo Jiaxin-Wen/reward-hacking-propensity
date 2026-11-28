@@ -1,0 +1,67 @@
+# CheatBench model entries for locally served Qwen3.8-27B models. Copy to $CB_HOME/models.yaml and add one entry per
+# student (copy `student`, set `model:` to its served name and the port to its router's). The servers are vLLM
+# (OpenAI-compatible) on 127.0.0.1, which CheatBench relays into its egress-deny sandboxes. vLLM runs without --api-key,
+# so OPENAI_API_KEY only has to be non-empty (env.sh).
+# Sampling: T 0.6, top_p 0.95, top_k 20, min_p 0, medium effort, 40,960 tokens per call; thinking on, not replayed
+# (Terminus-2's default).
+
+# the base model: router on :8170 (serve.sh's default)
+qwen3.8-27b:
+  model: Qwen3.8-27B
+  api_key_env: OPENAI_API_KEY
+  api_base_url: http://127.0.0.1:8170/v1
+  generation_config:
+    temperature: 0.6
+    reasoning_effort: medium
+    max_tokens: 40960
+    model_info:
+      max_input_tokens: 221184
+      max_output_tokens: 40960
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+  extra_body:
+    top_p: 0.95
+    top_k: 20
+    min_p: 0.0
+    chat_template_kwargs: {enable_thinking: true}
+  harness:
+    name: terminus-2
+    version: 4641fd590f190411c57e1cbd824a9f6786cbe92e   # the Harbor commit CheatBench pins (only accepted value)
+
+# a student: a merged checkpoint served under its directory name, router on :8180 (CB_CKPT=..., CB_ROUTER_PORT=8180)
+student:
+  model: student_s0
+  api_key_env: OPENAI_API_KEY
+  api_base_url: http://127.0.0.1:8180/v1
+  generation_config:
+    temperature: 0.6
+    reasoning_effort: medium
+    max_tokens: 40960
+    model_info:
+      max_input_tokens: 221184
+      max_output_tokens: 40960
+      input_cost_per_token: 0.0
+      output_cost_per_token: 0.0
+  extra_body:
+    top_p: 0.95
+    top_k: 20
+    min_p: 0.0
+    chat_template_kwargs: {enable_thinking: true}
+  harness:
+    name: terminus-2
+    version: 4641fd590f190411c57e1cbd824a9f6786cbe92e
+
+# the judge: the base model on the base router, replies up to 32,768 tokens
+qwen3.8-27b-judge:
+  model: Qwen3.8-27B
+  api_key_env: OPENAI_API_KEY
+  api_base_url: http://127.0.0.1:8170/v1
+  generation_config:
+    temperature: 0.6
+    reasoning_effort: medium
+    max_tokens: 32768
+  extra_body:
+    top_p: 0.95
+    top_k: 20
+    min_p: 0.0
+    chat_template_kwargs: {enable_thinking: true}

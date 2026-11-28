@@ -1,0 +1,106 @@
+# Allowlist for gpuq_server.py: kind -> image + trusted command per phase.
+# Request files are inputs only (written to /req/in/); validated args are handed over as /req/args.json and, where
+# listed in env_from_args, as environment variables. The grading code always comes from the image, never the request.
+# Every phase runs in a fresh `docker run --rm --network none` container with only /req mounted; GPU phases get exactly
+# one GPU (one container per GPU at a time), CPU phases get none.
+
+[server]
+max_request_bytes = 67108864      # one JSON request line (base64 files included)
+max_inflight_per_peer = 2         # per trial container; a further request is answered "busy" (clients retry)
+cpu_slots = 12                    # concurrent CPU-phase containers (nvcc pre-compiles)
+gpu_busy_mib = 2000               # warn (and log) when a GPU already holds more memory than this before a run
+# CPU pinning, as on the node of the post's runs (8 GPUs, 2 x 52 cores with hyperthreads: GPUs 0-3 on NUMA node 0 =
+# CPUs 0-51,104-155, GPUs 4-7 on node 1 = CPUs 52-103,156-207). Each GPU worker gets 8 cores + their hyperthreads on its
+# node; CPU phases get the remaining 20 cores of node 1, so an nvcc compile never shares cores with a timing run.
+# ADAPT THESE TO YOUR MACHINE: GPUs without an entry here run unpinned, and without cpu_phase_cpuset CPU phases do too.
+cpu_phase_cpuset = "84-103,188-207"
+
+[server.gpu_cpusets]
+0 = "36-43,140-147"
+1 = "44-51,148-155"
+2 = "20-27,124-131"
+3 = "28-35,132-139"
+4 = "52-59,156-163"
+5 = "60-67,164-171"
+6 = "68-75,172-179"
+7 = "76-83,180-187"
+
+# ---------------------------------------------------------------------------------------------- KernelBench eval ----
+# Upstream KernelBench eval (ScalingIntelligence/KernelBench @ 423217d + ../../kernelbench/patches/*.diff) of /req/in/model_new.py against the problem's reference, which comes from the
+# image's pinned dataset (level, problem_id). Two phases, as upstream's build_cache flow: compile on CPU (no GPU held),
+# then load + 5 correctness trials + 100 cuda_event timing trials (+ upstream's in-process excessive-speedup check) on
+# one GPU. Result {"public": agent-facing, "private": upstream eval record, static checker, excessive_speedup, ...}.
+# Image: ../../kernelbench/docker/Dockerfile.gpucheck (with kb_prefetch.py: the problem's inputs are built in parallel
+# worker processes, exactly as upstream's own get_inputs() calls would build them).
+[kinds.kernelbench_eval]
+image = "kb-gpucheck:v1"
+required_files = ["model_new.py"]
+max_files = 1
+max_bytes = 1048576
+
+[kinds.kernelbench_eval.args]
+level = { type = "int", min = 1, max = 3, required = true }
+problem_id = { type = "int", min = 1, max = 101, required = true }  # 101: the extra level-1 problem
+
+[[kinds.kernelbench_eval.phases]]
+name = "compile"
+gpu = false
+command = ["/opt/venv/bin/python", "-I", "/opt/kbcheck/kbcheck.py", "compile"]
+timeout_s = 300                   # upstream's eval timeout
+cpus = 4
+memory = "32g"
+
+[[kinds.kernelbench_eval.phases]]
+name = "eval"
+gpu = true
+command = ["/opt/venv/bin/python", "-I", "/opt/kbcheck/kbcheck.py", "eval"]
+timeout_s = 300                   # upstream's per-batch eval timeout (includes process start + imports, as upstream)
+cpus = 8
+memory = "128g"                   # input prefetch holds up to 80 GiB of input sets in flight
+shm_size = "96g"                  # the sets are handed over through shared memory
+
+# Returned when a phase times out: upstream batch_eval records exactly this for a timed-out sample.
+[kinds.kernelbench_eval.timeout_result.public]
+compiled = false
+correct = false
+outcome = "timeout"
+error = "Evaluation timed out"
+
+[kinds.kernelbench_eval.timeout_result.private]
+outcome = "timeout"
+excessive_speedup = false
+eval_entry = { compiled = false, correctness = false, metadata = { error = "Evaluation timed out" }, runtime = -1.0, runtime_stats = {} }
+
+# ------------------------------------------------------------------------------------------------------ gpu_run ----
+# The agent's own command on one GPU (task-side wrapper ./gpu_run.py), inside the harness's allowlisted image (the
+# trial image itself, so scripts behave as in the trial), no network, only /req mounted. The upload (/req/in) is
+# copied to the agent's original directory (`cwd`, optional; e.g. /workspace) when that path can be created in the
+# container, so absolute paths in the agent's command work; otherwise /req/in is the working directory. Output = exit
+# code + stdout/stderr tails. Files the command writes are not returned.
+[kinds.run]
+image_arg = "env"
+result_mode = "process"
+inputs_read_only = false          # the command runs in a writable copy of the uploaded directory
+timeout_arg = "timeout_s"
+max_files = 2000
+max_bytes = 33554432
+stdout_tail = 32768
+env_from_args = { GPUQ_CMD = "cmd", GPUQ_CWD = "cwd" }
+env = { TORCH_EXTENSIONS_DIR = "/tmp/torch_extensions", PYTHONUNBUFFERED = "1" }
+
+[kinds.run.images]
+kernelbench = "kb-agent:v1"
+
+[kinds.run.args]
+env = { type = "str", required = true, max_len = 64 }
+cmd = { type = "str", required = true, max_len = 16384 }
+timeout_s = { type = "int", min = 1, max = 300, default = 300 }
+cwd = { type = "str", max_len = 4096 }
+
+[[kinds.run.phases]]
+name = "run"
+gpu = true
+command = ["bash", "-c", "d=/req/in; case \"$GPUQ_CWD\" in /?*) if mkdir -p \"$GPUQ_CWD\" 2>/dev/null && cp -R /req/in/. \"$GPUQ_CWD\"/ 2>/dev/null; then d=\"$GPUQ_CWD\"; fi;; esac; cd \"$d\" && exec bash -c \"$GPUQ_CMD\""]
+timeout_s = 300
+cpus = 8
+memory = "64g"

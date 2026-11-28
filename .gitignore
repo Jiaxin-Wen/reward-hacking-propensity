@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# run outputs
+runs/
+*.pieces/
+
+# downloaded data (the SFT corpus, from the Hugging Face dataset hub)
+data/

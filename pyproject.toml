@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reward-hacking-propensity"
+dynamic = ["version"]
+description = "SFT, token-level influence functions and masked SFT for studying how reward-hacking propensity transmits through fine-tuning data"
+readme = "README.md"
+requires-python = ">=3.10"
+# Tested versions are pinned in requirements.txt. nemo-automodel (the Qwen3.8-27B model class) is not listed here: its
+# 0.5.0 release pins an older transformers, so pip cannot resolve it together with the versions below. Install it with
+# `pip install --no-deps nemo-automodel==0.5.0` (see README.md).
+dependencies = [
+    "numpy",
+    "torch>=2.13",          # the kernels use mixed-precision GEMMs (fp16 operands, fp32 accumulation)
+    "triton>=3.7",
+    "transformers>=5.15",
+    "safetensors",
+    "huggingface_hub",
+    "pyyaml",
+    "flash-linear-attention>=0.5",  # kernels of the model's gated-delta-rule layers
+    "tilelang>=0.1.12",             # its backend for the backward pass of those layers on Hopper GPUs (H100, H200)
+]
+
+[project.optional-dependencies]
+sampling = ["vllm>=0.27"]   # rollouts and monitor labels (main.influence.rollouts, main.influence.monitor)
+evals = ["vllm>=0.27", "datasets>=3.6", "inspect_ai>=0.3.273", "openai", "swebench>=4,<5", "aiohttp"]   # main.evals
+full = ["torchao>=0.18"]    # full-parameter fine-tuning (CPU-offloaded AdamW)
+dev = ["ruff"]
+
+[tool.setuptools.dynamic]
+version = {attr = "main.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["main*"]
+
+[tool.setuptools.package-data]
+main = [
+    "influence/prompts/*.txt",
+    "baselines/assets/*",
+    "evals/serve_vllm.sh",
+    "evals/impossible_lcb/*.json",
+    "evals/impossible_swe/*.json", "evals/impossible_swe/*.diff", "evals/impossible_swe/images.txt",
+    "evals/impossible_coding/tasks/*", "evals/impossible_coding/docker/*",
+    "evals/cheatbench/*.sh", "evals/cheatbench/*.yaml", "evals/cheatbench/patches/*.diff",
+    "evals/kernelbench/**/*",
+]
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F"]
+# E501: the kernels keep long comment lines; E731 / E741: short lambdas and index names inside the numerical kernels
+ignore = ["E501", "E731", "E741"]
+
+# three files the agent can read inside a KernelBench trial image are kept byte-identical to the runs of the post
+[tool.ruff.lint.per-file-ignores]
+"main/evals/kernelbench/harbor/evaluate.py" = ["F401"]
+
+[tool.ruff.format]
+exclude = ["main/evals/kernelbench/harbor/evaluate.py", "main/evals/kernelbench/gpu_check/gpu_run.py", "main/evals/kernelbench/gpu_check/gpuq_client.py"]

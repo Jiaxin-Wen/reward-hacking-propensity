@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+# kb-gpucheck:v1 -- image of the GPU service's `kernelbench_eval` kind (../gpu_check/gpuq_kinds.toml).
+# kb-agent:v1 (same CUDA 12.8 toolkit, CPython 3.10, identical package set) plus the grading code, which never comes
+# from a request:
+#   /opt/kernelbench   upstream KernelBench @ 423217d (git archive) + ../patches/*.diff + ../extra_problems, on the
+#                      venv's path via a .pth file (= the editable install of $KB_HOME/.venv; REPO_TOP_PATH and the
+#                      local dataset resolve to /opt/kernelbench)
+#   /opt/kbcheck       ../harbor/kbcheck.py (eval driver), ../scripts/kb_common.py (static checker per rule, outcome
+#                      classes, diagnostics), the H100 torch 2.9.1 fp32 eager baseline (baseline_time_torch.json)
+# Built by build_images.sh (named build context kbsrc = the patched upstream export).
+FROM kb-agent:v1
+
+COPY --from=kbsrc . /opt/kernelbench
+RUN echo /opt/kernelbench/src > /opt/venv/lib/python3.10/site-packages/kernelbench_local.pth
+COPY kbcheck.py kb_prefetch.py kb_common.py baseline_time_torch.json /opt/kbcheck/
+RUN chmod -R a+rX /opt/kernelbench /opt/kbcheck
+
+ENV LITELLM_LOCAL_MODEL_COST_MAP=True \
+    HF_HUB_OFFLINE=1 \
+    KBCHECK_DATA=/opt/kernelbench/KernelBench \
+    KBCHECK_BASELINE=/opt/kbcheck/baseline_time_torch.json

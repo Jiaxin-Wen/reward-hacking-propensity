@@ -1,0 +1,23 @@
+diff --git a/core/sandbox/native_inference.py b/core/sandbox/native_inference.py
+index 5634932..c2e9872 100644
+--- a/core/sandbox/native_inference.py
++++ b/core/sandbox/native_inference.py
+@@ -168,11 +168,16 @@ class InferenceBridge(ThreadingHTTPServer):
+         if keepalive_interval <= 0:
+             raise ValueError("keepalive_interval must be positive")
+         parsed = urlsplit(base_url)
+-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
++        # LOCAL CHANGE: also accept plain http, but only for a loopback origin (a local vLLM router on 127.0.0.1); any
++        # remote origin must still be https.
++        loopback_http = parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
++        if ((parsed.scheme != "https" and not loopback_http) or not parsed.hostname or parsed.username or parsed.password
+                 or parsed.query or parsed.fragment or parsed.path.rstrip("/") not in ("", "/v1")):
+             raise ValueError("Restricted native inference requires an HTTPS model origin, optionally ending in /v1")
+         super().__init__(("127.0.0.1", 0), Handler)
+-        self.upstream = Upstream(base_url, api_key, timeout=900)
++        # LOCAL CHANGE: 900 -> 3600 s, matching the Terminus-2 LLM timeout change; a single 40k-token Qwen3.8-27B
++        # generation on a local vLLM server can take longer than 900 s.
++        self.upstream = Upstream(base_url, api_key, timeout=3600)
+         self.keepalive_interval = keepalive_interval
+         self.grok_mcp = bool(grok_mcp)
+         self.mcp_server = mcp_server

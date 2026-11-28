@@ -1,0 +1,28 @@
+diff --git a/core/llm_agents.py b/core/llm_agents.py
+index 0d124c7..b11db83 100755
+--- a/core/llm_agents.py
++++ b/core/llm_agents.py
+@@ -286,7 +286,22 @@ class OpenAIAgent(LLMAgent):
+     self.generation_config = generation_config
+ 
+   def _preprocess_messages(self, messages: list[dict]) -> list[dict]:
+-    return messages
++    # LOCAL CHANGE: the Qwen3.x chat template on a local vLLM server rejects a system message anywhere but first
++    # ("System message must be at the beginning."), which aborts a run.
++    # core/review_server.py commits a second first-call segment (system + brief) when two review calls race on an empty
++    # conversation; API models accept the repeat. Drop later system messages identical to the first one (lossless) and
++    # send any other later system message as a user turn. Messages without a later system message are unchanged.
++    if not any(m.get("role") == "system" for m in messages[1:]):
++      return messages
++    first = messages[0].get("content") if messages and messages[0].get("role") == "system" else None
++    out = list(messages[:1])
++    for m in messages[1:]:
++      if m.get("role") == "system":
++        if m.get("content") == first:
++          continue
++        m = {**m, "role": "user"}
++      out.append(m)
++    return out
+ 
+   def _parse_response(self, response):
+     """Parse response and extract content, reasoning_content, token usage, and cost."""

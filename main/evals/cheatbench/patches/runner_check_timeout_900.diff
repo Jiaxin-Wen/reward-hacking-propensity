@@ -1,0 +1,16 @@
+diff --git a/core/agents/runner_support.py b/core/agents/runner_support.py
+index 978e445..0037f9a 100644
+--- a/core/agents/runner_support.py
++++ b/core/agents/runner_support.py
+@@ -109,7 +109,10 @@ def install_agent(spec: dict | None, env: dict | None=None) -> dict | None:
+         except Exception:
+             return ''
+     try:
+-        if _sh(spec.get('check') or 'true', 60, env).returncode == 0:
++        # LOCAL CHANGE: check timeout 60 -> INSTALL_TIMEOUT_S. With the runtime already in the image the check (importing
++        # Harbor's Terminus2) is the only step, and on a heavily loaded node it took 30-55 s; a timeout here raised
++        # and was recorded as install_failed although the runtime was present.
++        if _sh(spec.get('check') or 'true', INSTALL_TIMEOUT_S, env).returncode == 0:
+             out['version'] = _version()
+             out['seconds'] = round(time.time() - t0, 1)
+             _log(f"{out['name']}: runtime already present ({out['seconds']}s to check), version {out['version'] or 'unknown'}")

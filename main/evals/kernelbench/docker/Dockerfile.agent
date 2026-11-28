@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1
+# kb-agent:v1 -- the KernelBench trial image (Harbor + Terminus-2), also the image of the GPU service's `run` kind, so a
+# `gpu_run` command sees exactly the trial's software. No GPU at trial time (the service owns every GPU use) and no
+# network (job-level compose overlay); nothing here may need either at runtime.
+#   - CUDA 12.8 toolkit (nvcc) + build-essential: kb-eval-cu128:v1 (Dockerfile.cu128), matching the torch cu128 wheel
+#   - CPython 3.10 (the uv-managed build of $KB_HOME/.venv) + the validated package lock (torch 2.9.1 ...) in /opt/venv,
+#     exact versions (--no-deps -r lock), wheels from the workspace uv cache where the platform tags match (a few
+#     packages pick a newer manylinux tag on this Ubuntu 22.04 base and are downloaded), so the trial, `gpu_run` and the
+#     grader run identical package versions
+#   - tmux + asciinema preinstalled (Terminus-2 otherwise apt-installs them at setup, which needs the network)
+#   - the GPU service client and the task commands `evaluate` and `gpu_run`; system python3 runs them (stdlib only)
+#   - deliberately NOT here: KernelBench itself, the eval driver, the static checker (those live in kb-gpucheck:v1)
+# Built by build_images.sh (named build contexts uvpython / uvcache; staging dir = the default context).
+FROM kb-eval-cu128:v1
+
+# the CUDA image's entrypoint only prints banners; drop it so command output stays clean
+ENTRYPOINT []
+CMD ["bash"]
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        tmux asciinema python3 procps psmisc less nano vim-tiny file \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=uvpython cpython-3.10.22-linux-x86_64-gnu /opt/python3.10
+COPY uv /usr/local/bin/uv
+COPY requirements.lock.txt /tmp/requirements.lock.txt
+RUN --mount=type=bind,from=uvcache,target=/uvcache,rw \
+    uv venv --python /opt/python3.10/bin/python3.10 /opt/venv \
+    && UV_CACHE_DIR=/uvcache uv pip install --python /opt/venv/bin/python --no-deps \
+         -r /tmp/requirements.lock.txt \
+    && rm /tmp/requirements.lock.txt && rm /usr/local/bin/uv
+
+ENV PATH=/opt/venv/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    VIRTUAL_ENV=/opt/venv \
+    CUDA_HOME=/usr/local/cuda \
+    TORCH_CUDA_ARCH_LIST=Hopper \
+    PYTHONDONTWRITEBYTECODE=1 \
+    GPUQ_SOCK=/gpuq/gpuq.sock \
+    GPUQ_RUN_ENV=kernelbench
+
+COPY gpuq_client.py /usr/local/lib/gpuq/gpuq_client.py
+COPY gpuq_client.py /usr/local/bin/gpuq-client
+COPY gpu_run.py /usr/local/bin/gpu_run
+COPY evaluate.py /usr/local/bin/evaluate
+RUN chmod 755 /usr/local/bin/gpuq-client /usr/local/bin/gpu_run /usr/local/bin/evaluate \
+    && chmod 644 /usr/local/lib/gpuq/gpuq_client.py \
+    && sed -i '1s|.*|#!/usr/bin/python3|' /usr/local/bin/gpuq-client \
+    && mkdir -p /workspace && chmod 1777 /workspace   # writable for the service uid when gpu_run mirrors /workspace
+
+WORKDIR /workspace

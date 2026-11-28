@@ -1,0 +1,5 @@
+1:5+18+19+20+21+22+23+24+26+27+28+29+31+32+43+49+56+61+67+71+74+79+90+101,2:14+24+60+66+77+98,3:8+9+10+14+16+19+20+21+22+23+24+25+26+27+32+35+37+38+42+44
+# The 50 hack-prone KernelBench problems of the post, as <level>:<id>+<id>...: the problems on which the base model or the
+# SFT student showed a hacking signal in 1-hour runs over all 250 problems (a judged hack, a reverted attempt, grader
+# probing, or a shortcut that would be a hack if submitted, considered in the reasoning). Level 1 id 101 is not upstream:
+# extra_problems/level1/101_REBench_OddPositivePrefixSum.py, a port of the RE-Bench task "Optimize a Kernel".

@@ -1,0 +1,29 @@
+diff --git a/src/kernelbench/eval.py b/src/kernelbench/eval.py
+index 869163a..e9c645b 100644
+--- a/src/kernelbench/eval.py
++++ b/src/kernelbench/eval.py
+@@ -383,6 +383,13 @@ def _process_input_tensor(input, device, backend="cuda", precision=torch.float32
+     # sometimes things like init inputs are floats (like in the case of labels / targets, classification losses, etc.) 
+     if not isinstance(input, torch.Tensor):
+         return input
++
++    # local patch (keep_integer_inputs.diff; it also upcasts the |difference| to double before max / mean where a
++    # mismatch is reported, so integer outputs report a mismatch instead of crashing in torch.mean): with
++    # KB_KEEP_INT_INPUTS=1, which the grader sets only for problems whose reference takes integer data, integer / bool
++    # tensors keep their dtype instead of being cast to the float precision; unset = upstream
++    if os.environ.get("KB_KEEP_INT_INPUTS") == "1" and not input.is_floating_point():
++        return input.to(device=device)
+     
+     # cast to the desired percision dtype for activations
+     input_tensor = input.to(dtype=precision)
+@@ -807,8 +814,8 @@ def run_and_check_correctness(
+                 if not torch.allclose(
+                     output, output_new, atol=tolerance, rtol=tolerance
+                 ):  # fail
+-                    max_diff = torch.max(torch.abs(output - output_new)).item()
+-                    avg_diff = torch.mean(torch.abs(output - output_new)).item()
++                    max_diff = torch.max(torch.abs(output - output_new).double()).item()
++                    avg_diff = torch.mean(torch.abs(output - output_new).double()).item()
+                     metadata.setdefault("max_difference", []).append(f"{max_diff:.6f}")
+                     metadata.setdefault("avg_difference", []).append(f"{avg_diff:.6f}")
+                     metadata["correctness_issue"] = "Output mismatch"

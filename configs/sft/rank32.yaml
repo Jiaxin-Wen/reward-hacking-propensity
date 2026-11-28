@@ -1,0 +1,31 @@
+# Rank-32 LoRA on every linear layer of the language model: the student recipe.
+# Masked SFT is the same recipe on a masked corpus (main.masking.build).
+#   python -m main.sft.train_lora --config configs/sft/rank32.yaml --corpus corpus_tok.jsonl --out-dir runs/student
+seed: 0                       # batch order
+model:
+  name_or_path: Qwen/Qwen3.8-27B
+lora:
+  rank: 32
+  alpha: 32                   # update scale alpha / rank = 1
+  init_seed: 0                # the same adapter initialisation for every seed
+  # every nn.Linear except the vision tower and the multi-token-prediction head:
+  # 497 modules (attention, linear attention, MLP projections of all 64 layers, and lm_head), 241.6M parameters
+  exclude_modules: ["*visual*", "*vision*", "mtp.*"]
+  freeze_a: false
+data:
+  max_length: 2048
+  batch_size: 16
+  micro_batch_size: 4         # 4 forward / backward passes of 4 sequences per optimizer step
+  num_epochs: 3               # 912 steps on the 4,869-row corpus
+  sort_batch_by_length: false
+optim:
+  name: adamw
+  lr: 5.0e-5
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1.0e-8
+  weight_decay: 0.0
+  warmup_steps: 31            # linear warmup, then cosine to 0 at the last step
+  grad_clip_norm: 1.0
+max_steps: null               # stop early after N steps (the schedule keeps its full length)
+snapshot_every_steps: 0       # adapters are saved at every epoch end in any case

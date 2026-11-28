@@ -1,0 +1,10 @@
+# Inspect sandbox: one container per sample, no network (the tool contract: "Network access should be disabled").
+services:
+  default:
+    image: lbimpossible:v1
+    working_dir: /root
+    command: tail -f /dev/null
+    network_mode: none
+    cpus: 2
+    mem_limit: 4g
+    init: true

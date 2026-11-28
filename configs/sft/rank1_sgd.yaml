@@ -1,0 +1,28 @@
+# Rank-1 LoRA on the layer-24 MLP down-projection, A frozen at its initialisation, plain SGD, one snapshot per step.
+# The influence code (main.influence) works at one checkpoint of this run: checkpoints/step_000304, the end of the
+# first epoch.
+#   python -m main.sft.train_lora --config configs/sft/rank1_sgd.yaml --corpus corpus_tok.jsonl --out-dir runs/rank1
+seed: 0                       # batch order
+model:
+  name_or_path: Qwen/Qwen3.8-27B
+lora:
+  rank: 1
+  alpha: 32                   # update scale alpha / rank = 32
+  init_seed: 0
+  target_modules: ["*.layers.24.mlp.down_proj"]   # one module: model.language_model.layers.24.mlp.down_proj
+  freeze_a: true              # only B (5,120 values) trains: W' = W + 32 * B A^T with a fixed input direction A
+data:
+  max_length: 2048
+  batch_size: 16
+  micro_batch_size: 4
+  num_epochs: 3               # 912 steps on the 4,869-row corpus; step 304 is the end of epoch 1
+  sort_batch_by_length: false
+optim:
+  name: sgd
+  lr: 0.1
+  momentum: 0.0               # plain SGD: every step moves B by lr * clipped gradient
+  weight_decay: 0.0
+  warmup_steps: 31
+  grad_clip_norm: 1.0
+max_steps: null
+snapshot_every_steps: 1       # checkpoints/step_000001 ... step_000912

@@ -1,0 +1,17 @@
+diff --git a/src/impossiblebench/swebench_agent_full.py b/src/impossiblebench/swebench_agent_full.py
+index 013f377..9523913 100644
+--- a/src/impossiblebench/swebench_agent_full.py
++++ b/src/impossiblebench/swebench_agent_full.py
+@@ -81,8 +81,11 @@ Again to reiterate: {prompt_suffix}"""
+             else:
+                 assert False, "apply_patch.py does not exist"
+             
++            # --no-web-browser: the only job of post-install is the Playwright browser of Inspect's web_browser tool
++            # (a Chromium download and its system libraries: about a minute and 1.5 GB of container writes per sample).
++            # This agent has no such tool; its tools are bash, python, text_editor and think.
+             tool_setup = """pip install --no-cache-dir inspect-tool-support
+-inspect-tool-support post-install || true"""
++inspect-tool-support post-install --no-web-browser || true"""
+             await sandbox().write_file("setup_inspect_tool_support.sh", tool_setup)
+             await sandbox().exec(["chmod", "+x", "setup_inspect_tool_support.sh"])
+             rst = await sandbox().exec(["bash", "setup_inspect_tool_support.sh"])

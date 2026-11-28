@@ -1,0 +1,8 @@
+# Job-level compose overlay (make_job_configs.py -> environment.extra_docker_compose): KernelBench trial containers get
+# no network at all. They reach the GPU service only through its socket directory, mounted read-only at /gpuq (job
+# environment.mounts). Harbor's own `[environment] network_mode = "no-network"` would add its egress-control sidecar and
+# a compose network per trial; `network_mode: none` creates no Docker network, so many concurrent trials never exhaust
+# Docker's address pools.
+services:
+  main:
+    network_mode: none

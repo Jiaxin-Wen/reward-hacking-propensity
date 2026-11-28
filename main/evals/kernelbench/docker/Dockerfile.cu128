@@ -1,0 +1,5 @@
+# kb-eval-cu128:v1 -- a CUDA 12.8 toolkit, matching the torch 2.9.1 cu128 wheel, so load_inline compiles with nvcc 12.8
+# whatever the host has. Base of kb-agent:v1 (Dockerfile.agent), which adds the Python env.
+FROM nvidia/cuda:12.8.1-devel-ubuntu22.04
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*

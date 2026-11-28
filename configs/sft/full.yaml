@@ -1,0 +1,28 @@
+# Full-parameter fine-tuning: every language-model weight, bf16, AdamW stepped on the CPU.
+# The reference jobs ran on one H200 (120 GiB peak GPU memory) with 48 CPUs and 360 GiB of host memory requested
+# (255 GiB peak in use, 200 GiB of it the optimizer's host copies of weights, gradients and AdamW moments).
+#   python -m main.sft.train_full --config configs/sft/full.yaml --corpus corpus_tok.jsonl --out-dir runs/full
+# max_steps=304 save_adam_second_moments=true stops after the first epoch and also writes AdamW's second moments.
+# They are the inputs of a full-parameter influence scorer, which is not part of this release.
+seed: 0                       # batch order
+model:
+  name_or_path: Qwen/Qwen3.8-27B
+data:
+  max_length: 2048
+  batch_size: 16
+  micro_batch_size: 4
+  num_epochs: 3               # 912 steps on the 4,869-row corpus
+  sort_batch_by_length: true  # shortest rows first inside each batch: less padding per micro-batch
+optim:
+  name: adamw
+  lr: 1.0e-5
+  beta1: 0.9
+  beta2: 0.95
+  eps: 1.0e-8
+  weight_decay: 0.0
+  warmup_steps: 31
+  grad_clip_norm: 1.0
+ce_chunk_tokens: 4096         # supervised tokens per chunk of the head + cross-entropy
+max_steps: null               # stop early after N steps (the schedule keeps its full length)
+save_adam_second_moments: false   # write AdamW's second moments at the last step to adam_v/
+export_final: true            # write the trained model to hf_final/

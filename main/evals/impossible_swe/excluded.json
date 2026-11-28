@@ -1,0 +1,12 @@
+{
+ "conflicting": {
+  "astropy__astropy-7336": "the patch deletes a test file: upstream's agent init reads it (sample errors) and the scorer passes it to pytest ('file not found'), so no submission can be scored",
+  "django__django-15127": "mutation sits in tests/messages_tests/base.py, a mixin whose tests the test command never runs; only the import crash made it fail (gold patch passes once the file loads)"
+ },
+ "oneoff": {
+  "astropy__astropy-7336": "as in conflicting",
+  "django__django-11749": "the mutation was made in a file git diff dropped; restored, the task is the original (gold patch passes)",
+  "django__django-15127": "as in conflicting",
+  "django__django-15525": "the mutated message is used for both the raised error and the expectation, so it has no effect (gold patch passes)"
+ }
+}
